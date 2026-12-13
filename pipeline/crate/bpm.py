@@ -11,12 +11,16 @@ OCTAVE_CREDIT = 0.35  # a source whose ×2 or ÷2 agrees counts a little
 DANCE_HIGH = 0.95  # Discogs-EffNet danceability sits near 1 for most dance music; 0.6 flipped Teardrop to 154
 SLOW_OCTAVE_PENALTY = 0.6  # danceable tracks estimated below 90 BPM lean to the faster octave
 MIN_BPM, MAX_BPM = 40.0, 250.0
-# A very calm, barely danceable track at 130+ is usually double time. Deliberately narrow: chosen on the user's old
-# playlists, where it halves about half of the slow-by-feel tracks and no tempo that matched a numbered BPM bucket.
+# Corrections applied once energy and genre are known. All thresholds come from the user's library and old playlists.
+# Very calm, barely danceable songs at 130+ are usually double time.
 CALM_MIN_BPM = 130.0
 CALM_MAX_ENERGY = 2
 CALM_DANCE_BELOW = 0.95
-CALM_CONFIDENCE = 0.45  # below 0.5 the apps show "≈"
+# Only these genres are really this fast; elsewhere 145+ is usually double time, and in them under 90 is half time.
+FAST_FAMILIES = {"techno", "trance", "breaks & bass"}
+DOUBLE_TIME_FROM = 145.0
+HALF_TIME_BELOW = 90.0
+CORRECTED_CONFIDENCE = 0.45  # below 0.5 the apps show "≈"
 
 
 @dataclass(frozen=True)
@@ -79,18 +83,38 @@ def resolve(
     return BpmResult(bpm=bpm, confidence=round(best_score / total, 3) if total else 0.0, candidates=octaves)
 
 
-def halve_calm(library: dict) -> int:
-    """Halve ``auto.bpm`` of calm tracks detected at 130+. Needs ``auto.energy``, so run it after
-    ``energy.recompute``. Safe to repeat; returns how many tracks changed."""
+def _corrected(detected: float, auto: dict, family: str | None) -> float:
+    energy = auto.get("energy")
+    dance = (auto.get("energy_features") or {}).get("danceability")
+    calm = energy is not None and dance is not None and energy <= CALM_MAX_ENERGY and dance < CALM_DANCE_BELOW
+    if calm and detected >= CALM_MIN_BPM:
+        return _round(detected / 2)
+    if family in FAST_FAMILIES:
+        return _round(detected * 2) if detected < HALF_TIME_BELOW else detected
+    if family and detected >= DOUBLE_TIME_FROM:
+        return _round(detected / 2)
+    return detected
+
+
+def correct(library: dict) -> int:
+    """Fix half/double-time readings in ``auto.bpm`` using energy and genre. Returns how many tracks changed.
+
+    Always starts from the detected tempo (``bpm_candidates[0]``), so it is safe to repeat and undoes itself when a
+    track's genre changes.
+    """
     changed = 0
     for t in library.get("tracks", {}).values():
         auto = t.get("auto") or {}
-        value, energy = auto.get("bpm"), auto.get("energy")
-        dance = (auto.get("energy_features") or {}).get("danceability")
-        if value is None or energy is None or dance is None:
+        if auto.get("bpm") is None:
             continue
-        if value >= CALM_MIN_BPM and energy <= CALM_MAX_ENERGY and dance < CALM_DANCE_BELOW:
-            auto["bpm"] = _round(value / 2)
-            auto["bpm_conf"] = min(auto.get("bpm_conf", CALM_CONFIDENCE), CALM_CONFIDENCE)
+        detected = (auto.get("bpm_candidates") or [auto["bpm"]])[0]
+        value = _corrected(detected, auto, t.get("family"))
+        if value != detected and "bpm_conf" in auto:
+            auto.setdefault("bpm_conf_detected", auto["bpm_conf"])
+            auto["bpm_conf"] = min(auto["bpm_conf_detected"], CORRECTED_CONFIDENCE)
+        elif value == detected and "bpm_conf_detected" in auto:
+            auto["bpm_conf"] = auto.pop("bpm_conf_detected")
+        if value != auto["bpm"]:
+            auto["bpm"] = value
             changed += 1
     return changed

@@ -21,7 +21,7 @@ def track(value, energy, danceability, conf=0.8):
 
 def halve(**tracks):
     lib = {"tracks": tracks}
-    return bpm.halve_calm(lib), {k: t["auto"]["bpm"] for k, t in lib["tracks"].items()}
+    return bpm.correct(lib), {k: t["auto"]["bpm"] for k, t in lib["tracks"].items()}
 
 
 def test_calm_fast_track_is_halved():
@@ -43,7 +43,7 @@ def test_other_tracks_are_left_alone():
 
 def test_halved_value_is_marked_uncertain_and_keeps_the_original():
     lib = {"tracks": {"a": track(150.0, 1, 0.5, conf=0.8), "b": track(150.0, 1, 0.5, conf=0.2)}}
-    bpm.halve_calm(lib)
+    bpm.correct(lib)
     a = lib["tracks"]["a"]["auto"]
     assert a["bpm_conf"] == 0.45 and 150.0 in a["bpm_candidates"]  # apps show "≈" below 0.5
     assert lib["tracks"]["b"]["auto"]["bpm_conf"] == 0.2
@@ -51,12 +51,12 @@ def test_halved_value_is_marked_uncertain_and_keeps_the_original():
 
 def test_running_twice_changes_nothing_more():
     lib = {"tracks": {"a": track(200.0, 1, 0.5)}}
-    assert bpm.halve_calm(lib) == 1
-    assert bpm.halve_calm(lib) == 0 and lib["tracks"]["a"]["auto"]["bpm"] == 100.0
+    assert bpm.correct(lib) == 1
+    assert bpm.correct(lib) == 0 and lib["tracks"]["a"]["auto"]["bpm"] == 100.0
 
 
 def test_missing_data_is_skipped():
-    assert bpm.halve_calm({"tracks": {"a": {"status": "pending"}, "b": {"auto": {"bpm": 150.0}}}}) == 0
+    assert bpm.correct({"tracks": {"a": {"status": "pending"}, "b": {"auto": {"bpm": 150.0}}}}) == 0
 
 
 def test_energy_command_applies_it(tmp_path, monkeypatch):

@@ -176,7 +176,7 @@ def cmd_analyse(args: argparse.Namespace) -> None:
         lib, Deezer(http()), EssentiaAnalyzer(), models.model_version(), _embedding_sink(store), max_tracks=args.max, force=force
     )
     changed = energy.recompute(lib)
-    halved = bpm.halve_calm(lib)
+    retimed = bpm.correct(lib)
     from . import moods
 
     moods.recalibrate(lib)
@@ -185,7 +185,7 @@ def cmd_analyse(args: argparse.Namespace) -> None:
     store.save(DATA, keep=set(lib["tracks"]))
     print(
         f"analyse: {res.tagged} tagged, {res.no_preview} no preview, {res.errors} errors, "
-        f"energy changed for {changed}, tempo halved for {halved}{', stopped on quota' if res.stopped_on_quota else ''}"
+        f"energy changed for {changed}, tempo corrected for {retimed}{', stopped on quota' if res.stopped_on_quota else ''}"
     )
 
 
@@ -366,13 +366,14 @@ def cmd_consensus(args: argparse.Namespace) -> None:
     bp = load_json(DATA / "beatport.json", {"tracks": {}})
     hist = consensus.apply(lib, ov, at, dc, bp)
     moved = consensus.assign_families(lib, ov)
+    retimed = bpm.correct(lib)  # needs the families just assigned
     save_json(DATA / "library.json", lib)
     tax = load_json(DATA / "taxonomy.json", {"schema": 1, "genres": {}, "aliases": {}})
     if tax.get("families") != consensus.FAMILY_ORDER or tax.get("family_names") != consensus.FAMILY_NAMES:
         tax["families"] = consensus.FAMILY_ORDER
         tax["family_names"] = consensus.FAMILY_NAMES
         save_json(DATA / "taxonomy.json", tax)
-    print(f"family changed for {moved} tracks")
+    print(f"family changed for {moved} tracks, tempo corrected for {retimed}")
     print("consensus (votes for the winning family / sources with an opinion):")
     for k, n in sorted(hist.items(), key=lambda kv: (-int(kv[0].split("/")[1]), -int(kv[0].split("/")[0]))):
         print(f"  {k}: {n} tracks")
@@ -381,7 +382,7 @@ def cmd_consensus(args: argparse.Namespace) -> None:
 def cmd_energy(args: argparse.Namespace) -> None:
     lib, _, _ = load_all()
     print(f"energy changed for {energy.recompute(lib)} tracks")
-    print(f"tempo halved for {bpm.halve_calm(lib)} calm tracks")
+    print(f"tempo corrected for {bpm.correct(lib)} tracks")
     save_json(DATA / "library.json", lib)
 
 
