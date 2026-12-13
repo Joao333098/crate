@@ -4,6 +4,9 @@ All notable changes to Crate. Versions follow [semantic versioning](https://semv
 
 ## [Unreleased]
 
+### Fixed
+- Very calm, barely danceable songs detected at 130 BPM or more are now stored at half that tempo (marked "≈"), so fewer slow songs pass a fast BPM filter. Existing songs are corrected on the next nightly run.
+
 ### Added
 - ListenBrainz tag radio as the free source of Crate Daily's discovery picks (no account or token needed), checked by the weekly API contract test.
 

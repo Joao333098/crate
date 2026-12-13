@@ -20,7 +20,7 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 
 import numpy as np
 
-from . import energy, health, migrate, models, notify, query, report, vectors
+from . import bpm, energy, health, migrate, models, notify, query, report, vectors
 from .deezer import Deezer
 from .http import Http, QuotaExceeded
 from .library import (
@@ -176,6 +176,7 @@ def cmd_analyse(args: argparse.Namespace) -> None:
         lib, Deezer(http()), EssentiaAnalyzer(), models.model_version(), _embedding_sink(store), max_tracks=args.max, force=force
     )
     changed = energy.recompute(lib)
+    halved = bpm.halve_calm(lib)
     from . import moods
 
     moods.recalibrate(lib)
@@ -184,7 +185,7 @@ def cmd_analyse(args: argparse.Namespace) -> None:
     store.save(DATA, keep=set(lib["tracks"]))
     print(
         f"analyse: {res.tagged} tagged, {res.no_preview} no preview, {res.errors} errors, "
-        f"energy changed for {changed}{', stopped on quota' if res.stopped_on_quota else ''}"
+        f"energy changed for {changed}, tempo halved for {halved}{', stopped on quota' if res.stopped_on_quota else ''}"
     )
 
 
@@ -380,6 +381,7 @@ def cmd_consensus(args: argparse.Namespace) -> None:
 def cmd_energy(args: argparse.Namespace) -> None:
     lib, _, _ = load_all()
     print(f"energy changed for {energy.recompute(lib)} tracks")
+    print(f"tempo halved for {bpm.halve_calm(lib)} calm tracks")
     save_json(DATA / "library.json", lib)
 
 

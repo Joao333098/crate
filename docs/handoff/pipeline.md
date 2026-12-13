@@ -5,7 +5,7 @@ Python 3.11 package `crate` in `pipeline/` (CLI: `uv run crate --help`). It runs
 ## Daily flow
 
 1. **sync** — Liked Songs → `data/library.json` (new tracks `pending`; unliked ones removed, their overrides kept).
-2. **analyse** — for each pending track: Deezer 30 s preview (ISRC, then search), Essentia models → styles, BPM (octave-corrected), Camelot key, energy 1–10, vocal; the preview is deleted immediately. Fingerprint → `.cache/embeddings`, 32-d vector → `data/vectors.bin`.
+2. **analyse** — for each pending track: Deezer 30 s preview (ISRC, then search), Essentia models → styles, BPM (octave-corrected; after energy is known, very calm tracks at 130+ are halved and marked "≈"), Camelot key, energy 1–10, vocal; the preview is deleted immediately. Fingerprint → `.cache/embeddings`, 32-d vector → `data/vectors.bin`.
 3. **tags** — Last.fm artist tags + Discogs release genres/styles + hand-entered Beatport genres (`data/beatport.json`) → normalised `tracks[id].tags` and `tag_sources`.
 4. **consensus** — each track's **family** (17 families, `data/taxonomy.json`): user override, else ≥2 outside votes against the audio, else the audio's strongest style. Evidence in `tracks[id].consensus` (the apps' "2 of 3 sources agree").
 5. **daily** (separate workflow) — Crate Daily: 20 taste picks from 5 rotating families + 10 discovery picks weighted to small or absent families, ranked by sound similarity and a feedback model trained on what you liked; nothing from the last 30 days repeats.
