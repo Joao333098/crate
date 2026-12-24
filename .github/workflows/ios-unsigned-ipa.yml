@@ -1,0 +1,58 @@
+name: Build unsigned IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/ios-unsigned-ipa.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build Crate.app without signing
+        run: |
+          xcodebuild build \
+            -project ios/Crate.xcodeproj \
+            -target Crate \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            DEVELOPMENT_TEAM=
+
+      - name: Package unsigned IPA
+        run: |
+          APP_PATH="$RUNNER_TEMP/DerivedData/Build/Products/Release-iphoneos/Crate.app"
+          test -d "$APP_PATH"
+          mkdir -p "$RUNNER_TEMP/Payload"
+          cp -R "$APP_PATH" "$RUNNER_TEMP/Payload/"
+          cd "$RUNNER_TEMP"
+          zip -qry "$GITHUB_WORKSPACE/Crate-unsigned.ipa" Payload
+          ls -lh "$GITHUB_WORKSPACE/Crate-unsigned.ipa"
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Crate-unsigned-ipa
+          path: Crate-unsigned.ipa
+          if-no-files-found: error
+
+      - name: Publish IPA in a release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view ipa-unsigned >/dev/null 2>&1; then
+            gh release upload ipa-unsigned Crate-unsigned.ipa --clobber
+          else
+            gh release create ipa-unsigned Crate-unsigned.ipa \
+              --title "Crate unsigned IPA" \
+              --notes "Unsigned IPA built on GitHub Actions for AltStore/SideStore sideloading."
+          fi
